@@ -1,0 +1,8 @@
+{
+  "name": "pcbjam-morelli-staging",
+  "account_id": "5be62ba000cabfaad4d11a6ef28f8395",
+  "workers_dev_subdomain": "pcbjam-staging",
+  "bucket": "pcbjam-ci-screenshots",
+  "pipelines": ["pcbjam", "closed-stack"],
+  "allow_legacy_prune": true
+}

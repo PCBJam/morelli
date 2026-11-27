@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
-import { api, imageUrl } from '../api';
+import { ApiError, api, imageUrl } from '../api';
 import type { BaselinesResponse } from '../api';
 import { casKey } from '../../shared/keys';
 import { entryId, isPipeline } from '../../shared/schemas';
@@ -22,6 +22,7 @@ export function BaselinesPage() {
 
     if (!p) return <p className="text-zinc-500 dark:text-zinc-400">Unknown pipeline.</p>;
     if (query.isPending) return <p className="text-zinc-500 dark:text-zinc-400">Loading baselines…</p>;
+    if (query.error instanceof ApiError && query.error.status === 404) return <p>{query.error.message}</p>;
     if (query.isError) return <p className="text-red-600 dark:text-red-400">Failed to load baselines: {(query.error as Error).message}</p>;
 
     const { entries, updatedAt, updatedBy } = query.data;

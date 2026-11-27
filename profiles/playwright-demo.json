@@ -1,0 +1,8 @@
+{
+  "name": "morelli-playwright-demo",
+  "account_id": "8e0ba6c42d8e85d818470f6f80f928ca",
+  "workers_dev_subdomain": "emergence-engineering",
+  "storage_account_id": "8e0ba6c42d8e85d818470f6f80f928ca",
+  "bucket": "morelli-playwright-demo",
+  "pipelines": ["playwright-demo"]
+}

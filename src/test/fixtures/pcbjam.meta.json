@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "pipeline": "pcbjam",
+  "repo": "PCBJam/pcbjam",
+  "runId": "24681012",
+  "runAttempt": 1,
+  "workflow": "",
+  "event": "",
+  "branch": "",
+  "prNumber": null,
+  "commit": "",
+  "commitSubject": "feat: skeleton rows while baseline history loads",
+  "uploadedAt": "2026-11-25T14:11:48.251Z",
+  "e2e": "pass",
+  "screenshots": [
+    {
+      "name": "sample.png",
+      "engine": "chromium",
+      "sha256": "73d61609303fb4a866b0e98f22564801d2647959a94fd523e1784890738a4fef",
+      "bytes": 6994,
+      "width": 480,
+      "height": 320
+    }
+  ]
+}

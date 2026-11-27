@@ -12,7 +12,7 @@ export const imageRoutes = new Hono<AppEnv>();
 
 imageRoutes.get('/image', async (c) => {
     const key = c.req.query('key') ?? '';
-    if (!isAllowedProxyKey(key)) return c.json({ error: 'bad key' }, 400);
+    if (!isAllowedProxyKey(key, c.env.PIPELINES)) return c.json({ error: 'bad key' }, 400);
 
     const res = await s3FromEnv(c.env).getResponse(key);
     if (res.status === 404) return c.json({ error: 'not found' }, 404);

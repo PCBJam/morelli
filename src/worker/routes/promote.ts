@@ -6,8 +6,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { s3FromEnv } from '../s3';
-import { StaleManifestError, commitPromotion, ensureBlob } from '../promote-logic';
-import { isPipeline } from '../../shared/schemas';
+import { InvalidPruneError, StaleManifestError, commitPromotion, ensureBlob } from '../promote-logic';
 
 const MAX_BLOB_ITEMS = 25;
 const SHA_RE = /^[0-9a-f]{64}$/;
@@ -18,7 +17,7 @@ type BlobsBody = { pipeline: string; runId: string; items: Array<{ name: string;
 
 promoteRoutes.post('/promote/blobs', async (c) => {
     const body = await c.req.json<BlobsBody>().catch(() => null);
-    if (!body || !isPipeline(body.pipeline) || !/^[0-9]{1,20}$/.test(body.runId) || !Array.isArray(body.items)) {
+    if (!body || !c.env.PIPELINES.includes(body.pipeline) || !/^[0-9]{1,20}$/.test(body.runId) || !Array.isArray(body.items)) {
         return c.json({ error: 'bad request' }, 400);
     }
     if (body.items.length === 0 || body.items.length > MAX_BLOB_ITEMS) {
@@ -48,7 +47,7 @@ type CommitBody = {
     pipeline: string;
     runId: string;
     items: Array<{ name: string; engine: string }>;
-    expectedEtag: string;
+    expectedEtag: string | null;
     prune?: string[];
 };
 
@@ -56,11 +55,11 @@ promoteRoutes.post('/promote/commit', async (c) => {
     const body = await c.req.json<CommitBody>().catch(() => null);
     if (
         !body ||
-        !isPipeline(body.pipeline) ||
+        !c.env.PIPELINES.includes(body.pipeline) ||
         !/^[0-9]{1,20}$/.test(body.runId) ||
         !Array.isArray(body.items) ||
-        typeof body.expectedEtag !== 'string' ||
-        !body.expectedEtag
+        (body.expectedEtag !== null && (typeof body.expectedEtag !== 'string' || !body.expectedEtag)) ||
+        (body.prune !== undefined && !Array.isArray(body.prune))
     ) {
         return c.json({ error: 'bad request' }, 400);
     }
@@ -74,6 +73,8 @@ promoteRoutes.post('/promote/commit', async (c) => {
             prune: body.prune,
             expectedEtag: body.expectedEtag,
             promotedBy: c.get('email'),
+            allowLegacyPrune: c.env.ALLOW_LEGACY_PRUNE === true,
+            bucket: c.env.SCREENSHOTS_S3_BUCKET,
             baselinesPrefix: c.env.BASELINES_PREFIX,
         });
 
@@ -95,6 +96,7 @@ promoteRoutes.post('/promote/commit', async (c) => {
         }
         return c.json(result);
     } catch (e) {
+        if (e instanceof InvalidPruneError) return c.json({ error: e.message }, 400);
         if (e instanceof StaleManifestError) {
             return c.json({ error: 'stale', currentEtag: e.currentEtag }, 409);
         }

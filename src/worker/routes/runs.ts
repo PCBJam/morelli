@@ -9,11 +9,11 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { s3FromEnv } from '../s3';
+import { loadStory } from '../story';
 import type { S3 } from '../s3';
 import { baselinesManifestKey, runMetaKey, runPrefix } from '../../shared/keys';
-import { entryId, isPipeline, parseManifest, parseRunMeta } from '../../shared/schemas';
+import { canPrune, entryId, parseManifest, parseRunMeta } from '../../shared/schemas';
 import type { Manifest, ManifestEntry, Pipeline, RunMeta } from '../../shared/schemas';
-import { PIPELINES } from '../../shared/schemas';
 import { baselineShaMap, ciChangedIdSet, liveCounts } from '../live-counts';
 
 export const runsRoutes = new Hono<AppEnv>();
@@ -27,7 +27,7 @@ async function loadManifest(s3: S3, prefix: string, pipeline: Pipeline): Promise
 runsRoutes.get('/pipelines', async (c) => {
     const s3 = s3FromEnv(c.env);
     const pipelines = await Promise.all(
-        PIPELINES.map(async (id) => {
+        c.env.PIPELINES.map(async (id) => {
             const loaded = await loadManifest(s3, c.env.BASELINES_PREFIX, id).catch(() => null);
             return {
                 id,
@@ -56,7 +56,7 @@ async function listAllRunIds(s3: S3, pipeline: Pipeline): Promise<string[]> {
 
 runsRoutes.get('/pipelines/:p/runs', async (c) => {
     const p = c.req.param('p');
-    if (!isPipeline(p)) return c.json({ error: `unknown pipeline "${p}"` }, 404);
+    if (!c.env.PIPELINES.includes(p)) return c.json({ error: `unknown pipeline "${p}"` }, 404);
     const limit = Math.min(Math.max(Number(c.req.query('limit') ?? 20) || 20, 1), 50);
     const offset = Math.max(Number(c.req.query('cursor') ?? 0) || 0, 0);
 
@@ -82,6 +82,7 @@ runsRoutes.get('/pipelines/:p/runs', async (c) => {
                 }
                 return {
                     runId,
+                    storyReviewVersion: meta.storyReviewVersion,
                     runAttempt: meta.runAttempt,
                     repo: meta.repo,
                     workflow: meta.workflow,
@@ -92,8 +93,9 @@ runsRoutes.get('/pipelines/:p/runs', async (c) => {
                     commitSubject: meta.commitSubject,
                     uploadedAt: meta.uploadedAt,
                     e2e: meta.e2e,
+                    coverage: meta.coverage,
                     screenshotCount: meta.screenshots.length,
-                    live: manifest ? liveCounts(meta.screenshots, shaById, ciChangedIdSet(meta)) : null,
+                    live: manifest ? liveCounts(meta.screenshots, shaById, ciChangedIdSet(meta), canPrune(meta, c.env.ALLOW_LEGACY_PRUNE === true)) : null,
                     reportSummary: meta.report
                         ? { changed: meta.report.changed.length, added: meta.report.added.length, removed: meta.report.removed.length, driftLikely: meta.report.driftLikely }
                         : null,
@@ -109,7 +111,7 @@ export type DiffPlanStatus = 'added' | 'removed' | 'same-sha' | 'needs-diff';
 
 runsRoutes.get('/pipelines/:p/runs/:runId', async (c) => {
     const p = c.req.param('p');
-    if (!isPipeline(p)) return c.json({ error: `unknown pipeline "${p}"` }, 404);
+    if (!c.env.PIPELINES.includes(p)) return c.json({ error: `unknown pipeline "${p}"` }, 404);
     const runId = c.req.param('runId');
     if (!/^[0-9]{1,20}$/.test(runId)) return c.json({ error: 'bad run id' }, 400);
 
@@ -147,7 +149,7 @@ runsRoutes.get('/pipelines/:p/runs/:runId', async (c) => {
         });
     }
     for (const [id, base] of baselineEntries) {
-        if (runShots.has(id)) continue;
+        if (!canPrune(meta, c.env.ALLOW_LEGACY_PRUNE === true) || runShots.has(id)) continue;
         diffPlan.push({
             name: base.name,
             engine: base.engine,
@@ -162,4 +164,11 @@ runsRoutes.get('/pipelines/:p/runs/:runId', async (c) => {
     diffPlan.sort((a, b) => (a.engine !== b.engine ? (a.engine < b.engine ? -1 : 1) : a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
     return c.json({ meta, baseline: { etag: loaded?.etag ?? null, seeded: loaded !== null }, diffPlan });
+});
+
+
+runsRoutes.get('/pipelines/:p/runs/:runId/stories', async (c) => {
+    const { p, runId } = c.req.param();
+    if (!c.env.PIPELINES.includes(p) || !/^[0-9]{1,20}$/.test(runId)) return c.json({ error: 'Unknown run' }, 404);
+    return c.json(await loadStory(s3FromEnv(c.env), p, runId));
 });

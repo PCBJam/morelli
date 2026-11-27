@@ -29,17 +29,19 @@ export type Me = { email: string };
 export type PipelineInfo = { id: Pipeline; baselineCount: number; baselinesUpdatedAt: string | null };
 
 export type RunListItem = {
+    storyReviewVersion?: 1;
     runId: string;
-    runAttempt: number;
-    repo: string;
-    workflow: string;
-    event: string;
-    branch: string;
-    prNumber: number | null;
-    commit: string;
-    commitSubject: string;
+    runAttempt?: number;
+    repo?: string;
+    workflow?: string;
+    event?: string;
+    branch?: string;
+    prNumber?: number | null;
+    commit?: string;
+    commitSubject?: string;
     uploadedAt: string;
     e2e: 'pass' | 'fail' | 'unknown';
+    coverage?: RunMeta['coverage'];
     screenshotCount: number;
     /** Drift vs the CURRENT baselines (drops to zero after promoting); null when baselines aren't seeded. */
     live: { changed: number; added: number; removed: number } | null;

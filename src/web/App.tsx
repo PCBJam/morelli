@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ApiError, api } from './api';
 import type { Me, PipelineInfo } from './api';
-import { PIPELINES, isPipeline } from '../shared/schemas';
 import { ThemeToggle } from './components/ThemeToggle';
+import { StoryReviewPage } from './pages/StoryReviewPage';
 import { LoginPage } from './pages/LoginPage';
 import { RunsPage } from './pages/RunsPage';
 import { RunComparePage } from './pages/RunComparePage';
@@ -19,21 +19,35 @@ const queryClient = new QueryClient({
 });
 
 function RequireAuth() {
+    const location = useLocation();
     const me = useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/auth/me') });
     if (me.isPending) return <p className="p-8 text-zinc-500 dark:text-zinc-400">Loading…</p>;
-    if (me.isError) return <Navigate to="/login" replace />;
+    if (me.isError) return <Navigate to="/login" state={{ returnTo: location.pathname + location.search }} replace />;
     return <Layout email={me.data.email} />;
 }
 
 function Layout({ email }: { email: string }) {
     const params = useParams();
-    const pipeline = params.pipeline && isPipeline(params.pipeline) ? params.pipeline : 'pcbjam';
+    const location = useLocation();
     const navigate = useNavigate();
     const qc = useQueryClient();
     const pipelines = useQuery({
         queryKey: ['pipelines'],
         queryFn: () => api<{ pipelines: PipelineInfo[] }>('/pipelines'),
     });
+
+    if (pipelines.isPending) return <p className="p-8">Loading pipelines…</p>;
+    const options = pipelines.data?.pipelines ?? [];
+    const first = options[0];
+    if (!first) return <p className="p-8">Could not load the configured pipelines.</p>;
+    const pipeline = params.pipeline ?? first.id;
+    if (location.pathname === '/') {
+        const resume = sessionStorage.getItem('morelli.reviewPath');
+        if (resume && /^\/[a-z][a-z0-9-]*\/runs\/\d{1,20}\/stories(?:\?|$)/.test(resume)) {
+            return <Navigate to={resume} replace />;
+        }
+        return <Navigate to={`/${first.id}/runs`} replace />;
+    }
 
     const logout = async () => {
         await api('/auth/logout', { method: 'POST' });
@@ -60,15 +74,9 @@ function Layout({ email }: { email: string }) {
                     onChange={(e) => navigate(`/${e.target.value}/runs`)}
                     title="Pipeline"
                 >
-                    {PIPELINES.map((p) => {
-                        const info = pipelines.data?.pipelines.find((x) => x.id === p);
-                        return (
-                            <option key={p} value={p}>
-                                {p}
-                                {info ? ` · ${info.baselineCount} baselines` : ''}
-                            </option>
-                        );
-                    })}
+                    {options.map(({ id, baselineCount }) => (
+                        <option key={id} value={id}>{id} · {baselineCount} baselines</option>
+                    ))}
                 </select>
                 <nav className="flex gap-1">
                     <NavLink to={`/${pipeline}/runs`} className={tab}>
@@ -101,10 +109,12 @@ export function App() {
         <QueryClientProvider client={queryClient}>
             <BrowserRouter>
                 <Routes>
+                    <Route path="/shared/:pipeline/:runId/:token" element={<main className="mx-auto max-w-screen-2xl p-4"><StoryReviewPage /></main>} />
                     <Route path="/login" element={<LoginPage />} />
                     <Route element={<RequireAuth />}>
-                        <Route path="/" element={<Navigate to="/pcbjam/runs" replace />} />
+                        <Route index element={null} />
                         <Route path="/:pipeline/runs" element={<RunsPage />} />
+                        <Route path="/:pipeline/runs/:runId/stories" element={<StoryReviewPage />} />
                         <Route path="/:pipeline/runs/:runId" element={<RunComparePage />} />
                         <Route path="/:pipeline/baselines" element={<BaselinesPage />} />
                         <Route path="*" element={<p className="text-zinc-500 dark:text-zinc-400">Not found.</p>} />

@@ -204,10 +204,6 @@ export function RunComparePage() {
     };
 
     const doPromote = async () => {
-        if (!baseline.etag) {
-            setError('No baseline manifest yet — run the seed script first.');
-            return;
-        }
         setPromoting(true);
         setError(null);
         setResult(null);
@@ -292,21 +288,25 @@ export function RunComparePage() {
                 <h1 className="text-lg font-semibold">
                     Run <span className="font-mono">#{runId}</span>
                 </h1>
-                <span className="rounded bg-zinc-200 px-1.5 py-0.5 font-mono text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">{meta.branch}</span>
-                <span className="truncate text-sm text-zinc-600 dark:text-zinc-400">{meta.commitSubject || meta.commit.slice(0, 10)}</span>
-                <a
+                <span className="rounded bg-zinc-200 px-1.5 py-0.5 font-mono text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">{meta.branch || 'Local run'}</span>
+                <span className="truncate text-sm text-zinc-600 dark:text-zinc-400">{meta.commitSubject || meta.commit?.slice(0, 10)}</span>
+                {meta.storyReviewVersion && <Link className="text-sm underline" to={`/${p}/runs/${runId}/stories`}>Review stories</Link>}
+                {meta.repo && (!meta.storyReviewVersion || meta.actionsRunId) && <a
                     className="text-xs text-zinc-500 underline hover:text-zinc-800 dark:hover:text-zinc-300"
-                    href={`https://github.com/${meta.repo}/actions/runs/${runId}`}
+                    href={`https://github.com/${meta.repo}/actions/runs/${meta.actionsRunId ?? runId}`}
                     target="_blank"
                     rel="noreferrer"
                 >
                     GitHub run ↗
-                </a>
+                </a>}
             </div>
 
+            {meta.coverage === 'partial' && (
+                <p className="text-sm text-zinc-500">Partial run · Only captured screenshots are compared.</p>
+            )}
             {!baseline.seeded && (
                 <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-700 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300">
-                    No baseline manifest for this pipeline yet — everything shows as “added”. Seed baselines first.
+                    Promote the first screenshots to create this pipeline’s baselines.
                 </p>
             )}
 

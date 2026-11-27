@@ -1,6 +1,6 @@
 # morelli
 
-PCBJam **screenshot review & promotion**: browse each CI run's screenshots,
+**Screenshot review and promotion** for Playwright and CI: browse each CI run's screenshots,
 compare them against the baselines, and promote selected screenshots (single or
 bulk) to become the new baselines — entirely from the UI. R2 is the source of
 truth; nothing touches git.
@@ -9,7 +9,7 @@ Staging: <https://pcbjam-morelli-staging.pcbjam-staging.workers.dev>
 
 ## Architecture
 
-One Cloudflare Worker (`pcbjam-morelli-staging`, **staging** CF account):
+Each installation is one Cloudflare Worker. The original installation (`pcbjam-morelli-staging`, **staging** CF account) serves
 a Hono API under `/api/*` plus the React/Vite SPA served as Workers Assets.
 No database — GitHub OAuth proves an email, `ALLOWED_EMAILS` authorizes it,
 and the session is a stateless HMAC-signed cookie.
@@ -29,7 +29,7 @@ baselines/<pipeline>/manifest.json           manifest v3 — THE source of truth
 baselines/<pipeline>/history/<stamp>-<runId>.json   pre-promote snapshots (revert path)
 ```
 
-`pipeline` ∈ `pcbjam` (KiCad WASM e2e, repo PCBJam/pcbjam) and `closed-stack`
+The PCBJam installation configures `pcbjam` (KiCad WASM e2e, repo PCBJam/pcbjam) and `closed-stack`
 (apps/tests e2e, repo PCBJam/pcbjam-private). Canonical schemas live in
 `src/shared/schemas.ts`; the CI uploader tools in both repos carry mirrored
 copies (deliberate-copy convention).
@@ -68,7 +68,7 @@ pnpm seed -- --pipeline pcbjam --from ../pcbjam-private/pcbjam/tests/screenshot-
 depends on (`pnpm spike -- --env-file …`) — run it once against the real bucket
 after any R2 API change of note.
 
-## Deploy
+## Deploy PCBJam
 
 ```sh
 cp .env.deploy.example .env.deploy   # fill in
@@ -80,6 +80,47 @@ pnpm exec wrangler login             # or CLOUDFLARE_API_TOKEN in the shell
 secrets ship atomically with the Worker from `.env.deploy` (the Worker's secret
 set is exactly that file — removing a line removes the secret).
 
+## Deploy a separate installation
+
+Use Node 22+, pnpm and jq. Copy `profiles/playwright-demo.json` for another installation.
+Set its Worker name, account ID, workers.dev subdomain, storage account ID, bucket and pipeline slugs.
+The first pipeline is the default UI route. Give each installation its own private bucket, GitHub OAuth
+app and reviewer allowlist. Register the callback at `https://<worker>.<subdomain>.workers.dev/api/auth/callback/github`.
+Create an R2 Object Read & Write keypair scoped to the new bucket. Set a 30-day lifecycle on `runs/`;
+baseline manifests, history and content-addressed images live outside that prefix.
+
+Copy the secret variable names from `.env.deploy.example` into a private, gitignored `*.local` file,
+with the new app's OAuth credentials, allowed verified emails, S3 endpoint and keypair, and a fresh
+session secret. For the Emergence test profile:
+
+```sh
+./deploy.sh profiles/playwright-demo.json .morelli-demo.local
+```
+
+For account-management commands, pass a generated config explicitly. Wrangler can prefer the
+checkout's `wrangler.jsonc` account over `CLOUDFLARE_ACCOUNT_ID`.
+
+```sh
+pnpm install --frozen-lockfile
+node scripts/install-config.mjs profiles/playwright-demo.json /tmp/morelli-demo-wrangler.json
+pnpm exec wrangler r2 bucket info morelli-playwright-demo --config /tmp/morelli-demo-wrangler.json
+```
+
+### Upload from Playwright
+
+The standalone demo runs with the pipeline slug `playwright-demo`. Upload PNGs to
+`runs/<pipeline>/<numeric-attempt-id>/<engine>/<filename>.png`. Choose a fresh ID of up to 20
+digits per attempt. Write `meta.json` last in the attempt folder. Version 1 requires
+`schemaVersion`, `pipeline`, `runId`, `uploadedAt`, `e2e` and `screenshots`. Each screenshot
+has a flat PNG name, engine slug, SHA-256 of the uploaded bytes, byte length, width and height.
+GitHub fields are optional. Set `coverage` to `full` only for a complete suite, or `partial` for a subset.
+Only a successful, explicitly full run can prune on a new installation. The PCBJam profile keeps
+the existing behavior for v1 uploads that predate this field.
+
+Open the run, select its screenshots and promote them. The first promotion creates a v3 manifest
+with a create-only write. Concurrent changes return 409. Subsequent promotions use the manifest
+ETag and save the previous version in history.
+
 ## One-time infra (already provisioned / for reference)
 
 - R2 lifecycle rule on the prod account:
@@ -89,3 +130,13 @@ set is exactly that file — removing a line removes the secret).
   dev callback `http://localhost:5173/api/auth/callback/github`.
 - CI write keypair (`CI_SCREENSHOTS_S3_WRITE_*` secrets in both repos) for the
   upload-run steps; this app's own keypair needs read+write+list.
+
+### Annotated story reviews
+
+An annotated run can pin screenshots of the PR target and the tested merge in the same run prefix. Its optional `stories.json` uses the version 1 format in `src/shared/story-review.ts`. Write all evidence first, then complete the upload with `storyReviewVersion: 1` and the tested merge SHA in the normal run marker. The review page at `/<pipeline>/runs/<runId>/stories?story=<id>&step=<id>` opens the referenced step in a continuous review of every story. Each step shows its status, original screenshots and notes. Paired screenshots open side by side. Equal-size pairs also support a draggable slider, outlined change regions and a pixel heatmap. The screenshot grid continues to use the approved baseline manifest.
+
+The [standalone Playwright example](https://github.com/emergence-engineering/morelli-playwright-demo/pull/1) shows image capture, measured anchors, the `morelli-story-review` authoring workflow, and the corresponding GitHub summary.
+
+**Hide unchanged** is on by default in private and shared story reviews. Turning it off restores every step with its original number. Direct links to an unchanged step show its context.
+
+In a signed-in review, enable **Public review** and choose **Copy link**. Anyone with that link can read the full review and inspect its screenshots and comparisons. Each link is scoped to a snapshot of that review. Turning sharing off revokes subsequent requests for the page data and images. Turning it on again issues a fresh link. Shared evidence follows the run's storage retention.

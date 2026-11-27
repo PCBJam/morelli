@@ -34,27 +34,29 @@ export function RunsPage() {
 
     return (
         <div className="space-y-3">
-            <h1 className="text-lg font-semibold">CI runs · {p}</h1>
+            <h1 className="text-lg font-semibold">Runs · {p}</h1>
             {runs.length === 0 && (
                 <p className="rounded border border-zinc-200 bg-white p-4 text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
-                    No uploaded runs yet — runs appear here once CI's screenshot upload step has run (30-day retention).
+                    No uploaded runs yet.
                 </p>
             )}
             <ul className="divide-y divide-zinc-200 rounded border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
                 {runs.map((run) => (
                     <li key={run.runId}>
                         <Link
-                            to={`/${p}/runs/${run.runId}`}
+                            to={`/${p}/runs/${run.runId}${run.storyReviewVersion ? '/stories' : ''}`}
                             className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-zinc-100 dark:hover:bg-zinc-900"
                         >
                             <span className="font-mono text-sm text-zinc-700 dark:text-zinc-300">#{run.runId}</span>
                             <E2eBadge e2e={run.e2e} />
+                            {run.storyReviewVersion && <span className="text-sm">Story review</span>}
+                            {run.coverage === 'partial' && <span className="text-xs text-zinc-500">Partial run</span>}
                             <span className="rounded bg-zinc-200 px-1.5 py-0.5 font-mono text-xs text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
-                                {run.branch}
+                                {run.branch || 'Local run'}
                             </span>
-                            {run.prNumber !== null && <span className="text-xs text-zinc-500">PR #{run.prNumber}</span>}
+                            {run.prNumber != null && <span className="text-xs text-zinc-500">PR #{run.prNumber}</span>}
                             <span className="min-w-0 flex-1 truncate text-sm text-zinc-700 dark:text-zinc-300">
-                                {run.commitSubject || run.commit.slice(0, 10)}
+                                {run.commitSubject || run.commit?.slice(0, 10)}
                             </span>
                             {run.live && (
                                 <span

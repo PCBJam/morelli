@@ -64,7 +64,7 @@ authRoutes.get('/callback/github', async (c) => {
         headers: {
             authorization: `Bearer ${token}`,
             accept: 'application/vnd.github+json',
-            'user-agent': 'pcbjam-morelli', // GitHub's API rejects requests without one
+            'user-agent': 'morelli', // GitHub's API rejects requests without one
         },
     });
     if (!emailsRes.ok) return fail('oauth');

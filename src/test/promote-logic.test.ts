@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { StaleManifestError, commitPromotion, ensureBlob } from '../worker/promote-logic';
-import { MANIFEST_VERSION, serializeManifest } from '../shared/schemas';
+import { MANIFEST_VERSION, parseRunMeta, parseManifest, serializeManifest } from '../shared/schemas';
 import type { Manifest, RunMeta } from '../shared/schemas';
+import pcbjam from './fixtures/pcbjam.meta.json';
+import closedStack from './fixtures/closed-stack.meta.json';
 import type { S3 } from '../worker/s3';
 
 async function sha256Hex(text: string): Promise<string> {
@@ -120,7 +122,7 @@ describe('commitPromotion', () => {
         return { s3, etag };
     }
 
-    const base = { pipeline: 'pcbjam' as const, runId: RUN_ID, promotedBy: 'user@example.com', baselinesPrefix: 'baselines/' };
+    const base = { bucket: 'pcbjam-ci-screenshots', allowLegacyPrune: true, pipeline: 'pcbjam' as const, runId: RUN_ID, promotedBy: 'user@example.com', baselinesPrefix: 'baselines/' };
 
     it('updates + adds entries, writes a history snapshot, records provenance', async () => {
         const { s3, etag } = setup();
@@ -179,10 +181,43 @@ describe('commitPromotion', () => {
 
     it('errors when no manifest is seeded or the run meta is gone', async () => {
         const empty = new FakeS3();
-        await expect(commitPromotion(empty.asS3(), { ...base, items: [{ name: 'a.png', engine: 'chromium' }], expectedEtag: '"x"' })).rejects.toThrow(/seed/);
+        await expect(commitPromotion(empty.asS3(), { ...base, items: [{ name: 'a.png', engine: 'chromium' }], expectedEtag: '"x"' })).rejects.toBeInstanceOf(StaleManifestError);
 
         const s3 = new FakeS3();
         const etag = s3.seed('baselines/pcbjam/manifest.json', serializeManifest(baselineManifest([])));
         await expect(commitPromotion(s3.asS3(), { ...base, items: [{ name: 'a.png', engine: 'chromium' }], expectedEtag: etag })).rejects.toThrow(/no meta\.json/);
     });
+});
+
+describe('installation compatibility', () => {
+    // These metadata documents were produced by the original CI uploadRun functions.
+    it.each([pcbjam, closedStack])('promotes a v1 $pipeline run into a v3 CI-readable manifest', async (fixture) => {
+        const meta = parseRunMeta(JSON.stringify(fixture));
+        const shot = meta.screenshots[0]!;
+        const s3 = new FakeS3();
+        s3.seed(`runs/${meta.pipeline}/${meta.runId}/meta.json`, JSON.stringify(meta));
+        s3.seed(`sha256/${shot.sha256}.png`, 'already verified in blob phase');
+        const input = { pipeline: meta.pipeline, runId: meta.runId, items: [shot], expectedEtag: null,
+            promotedBy: 'reviewer', bucket: 'fixture', baselinesPrefix: 'baselines/' };
+        await commitPromotion(s3.asS3(), input);
+        const manifest = parseManifest((await s3.getText(`baselines/${meta.pipeline}/manifest.json`))!.text);
+        expect(manifest).toMatchObject({ version: 3, screenshots: [shot], storage: { keyPrefix: 'sha256/' } });
+        await expect(commitPromotion(s3.asS3(), input)).rejects.toBeInstanceOf(StaleManifestError);
+    });
+
+    it.each([{}, { coverage: 'partial' }, { coverage: 'full', e2e: 'fail' }])(
+        'protects new installations against pruning with incomplete coverage %o', async (scope) => {
+            const s3 = new FakeS3();
+            const pipeline = 'playwright-demo';
+            const initial = { ...baselineManifest([]), pipeline };
+            const key = `baselines/${pipeline}/manifest.json`;
+            const etag = s3.seed(key, serializeManifest(initial));
+            const meta = { ...runMeta([]), pipeline, ...scope };
+            s3.seed(`runs/${pipeline}/${RUN_ID}/meta.json`, JSON.stringify(meta));
+            await expect(commitPromotion(s3.asS3(), { pipeline, runId: RUN_ID, items: [], prune: ['chromium/a.png'],
+                expectedEtag: etag, bucket: 'fixture', baselinesPrefix: 'baselines/', promotedBy: 'reviewer' }))
+                .rejects.toThrow('complete run');
+            expect((await s3.getText(key))?.etag).toBe(etag);
+        }
+    );
 });

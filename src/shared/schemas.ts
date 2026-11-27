@@ -12,11 +12,10 @@
  * — so manifest history snapshots stay cleanly diffable.
  */
 
-export const PIPELINES = ['pcbjam', 'closed-stack'] as const;
-export type Pipeline = (typeof PIPELINES)[number];
+export type Pipeline = string;
 
 export function isPipeline(v: string): v is Pipeline {
-    return (PIPELINES as readonly string[]).includes(v);
+    return typeof v === 'string' && /^[a-z][a-z0-9-]{0,62}$/.test(v);
 }
 
 export const MANIFEST_VERSION = 3;
@@ -27,7 +26,7 @@ export const MANIFEST_NOTE =
 
 /** Where a baseline entry's pixels came from. */
 export type EntrySource =
-    | { kind: 'promoted'; runId: string; branch: string; commit: string; promotedAt: string; promotedBy: string }
+    | { kind: 'promoted'; runId: string; branch?: string; commit?: string; promotedAt: string; promotedBy: string }
     | { kind: 'seed'; seededAt: string; fromGitManifest: string };
 
 /**
@@ -146,20 +145,28 @@ export type RunReportSummary = {
 export type RunMeta = {
     schemaVersion: number;
     pipeline: Pipeline;
-    repo: string;
+    repo?: string;
     runId: string;
-    runAttempt: number;
-    workflow: string;
-    event: string;
-    branch: string;
-    prNumber: number | null;
-    commit: string;
-    commitSubject: string;
+    runAttempt?: number;
+    workflow?: string;
+    event?: string;
+    branch?: string;
+    prNumber?: number | null;
+    commit?: string;
+    commitSubject?: string;
     uploadedAt: string;
     e2e: 'pass' | 'fail' | 'unknown';
     screenshots: RunScreenshot[];
+    storyReviewVersion?: 1;
+    actionsRunId?: string;
+    coverage?: 'full' | 'partial';
     report?: RunReportSummary;
 };
+
+export function canPrune(meta: RunMeta, allowLegacy: boolean): boolean {
+    if (meta.coverage === undefined) return allowLegacy;
+    return meta.coverage === 'full' && meta.e2e === 'pass';
+}
 
 /** Parse + minimally validate a run meta document; throws on bad input. */
 export function parseRunMeta(text: string): RunMeta {

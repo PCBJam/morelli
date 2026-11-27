@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { DiffResult } from '../diff/diff-client';
 
-export type CompareSide = { url: string; label: string };
+import { ComparisonSlider } from './ComparisonSlider';
+import type { CompareSide } from './ComparisonSlider';
+export type { CompareSide } from './ComparisonSlider';
 
 type Tab = 'side-by-side' | 'slider' | 'boxes' | 'heatmap';
 
@@ -25,7 +27,6 @@ export function ImageCompareModal({
 }) {
     const both = left !== null && right !== null;
     const [tab, setTab] = useState<Tab>('side-by-side');
-    const [slider, setSlider] = useState(50);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -104,25 +105,7 @@ export function ImageCompareModal({
                         </div>
                     )}
 
-                    {tab === 'slider' && both && (
-                        <div className="space-y-2">
-                            <input type="range" min={0} max={100} value={slider} onChange={(e) => setSlider(Number(e.target.value))} className="w-full" />
-                            <div className="bg-checker relative overflow-hidden rounded">
-                                <img src={left.url} alt={left.label} className="block w-full" />
-                                {/* Full-size overlay clipped from the right — keeps both images
-                                    pixel-aligned; the slider only reveals, never resizes. */}
-                                <img
-                                    src={right.url}
-                                    alt={right.label}
-                                    className="absolute left-0 top-0 block w-full"
-                                    style={{ clipPath: `inset(0 ${100 - slider}% 0 0)` }}
-                                />
-                                <div className="absolute bottom-0 top-0 w-0.5 bg-emerald-400" style={{ left: `${slider}%` }} />
-                                <span className="absolute left-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-xs text-emerald-300">{right.label}</span>
-                                <span className="absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-xs text-zinc-300">{left.label}</span>
-                            </div>
-                        </div>
-                    )}
+                    {tab === 'slider' && both && <ComparisonSlider start={right} end={left} />}
 
                     {tab === 'boxes' && diff?.boxesUrl && (
                         <div className="bg-checker rounded">

@@ -66,10 +66,10 @@ describe('manifestProblems', () => {
         expect(problems.join('\n')).toMatch(/not sorted/);
     });
 
-    it('flags a wrong version and unknown pipeline', () => {
+    it('flags a wrong version and invalid pipeline slug', () => {
         const m = manifest([entry()]);
         (m as { version: number }).version = 2;
-        (m as { pipeline: string }).pipeline = 'nope';
+        (m as { pipeline: string }).pipeline = '../not-a-pipeline';
         const problems = manifestProblems(m);
         expect(problems.join('\n')).toMatch(/version is 2/);
         expect(problems.join('\n')).toMatch(/unknown pipeline/);

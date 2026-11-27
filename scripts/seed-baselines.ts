@@ -31,7 +31,7 @@ async function main(): Promise<void> {
     const from = argValue(argv, '--from');
     const prefix = argValue(argv, '--prefix') ?? 'baselines/';
     const force = argv.includes('--force');
-    if (!pipeline || !isPipeline(pipeline)) throw new Error(`--pipeline must be one of: pcbjam, closed-stack (got "${pipeline}")`);
+    if (!pipeline || !isPipeline(pipeline)) throw new Error(`--pipeline must be a lowercase slug (got "${pipeline}")`);
     if (!from || !fs.existsSync(from)) throw new Error(`--from ${from ?? '<missing>'} not found`);
     if (!/^[a-z0-9-]+\/$/.test(prefix)) throw new Error(`--prefix must be a slug ending in "/" (got "${prefix}")`);
 

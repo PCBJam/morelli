@@ -8,6 +8,8 @@
  * login/callback stay reachable; everything after requires a valid session.
  */
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { publicShares, manageShares } from './routes/shares';
 import type { AppEnv } from './env';
 import { missingEnv } from './env';
 import { requireSession } from './auth';
@@ -32,7 +34,9 @@ app.use('*', async (c, next) => {
 
 app.route('/auth', authRoutes);
 
+app.route('/shared', publicShares);
 app.use('*', requireSession);
+app.route('/', manageShares);
 app.route('/', runsRoutes);
 app.route('/', baselinesRoutes);
 app.route('/', imageRoutes);
@@ -40,6 +44,8 @@ app.route('/', promoteRoutes);
 
 app.notFound((c) => c.json({ error: 'not found' }, 404));
 app.onError((err, c) => {
+    if (err instanceof HTTPException) return c.json({error:err.message},err.status);
+    if (new URL(c.req.url).pathname.startsWith('/api/shared/')) return c.json({error:'Public review temporarily unavailable'},503);
     console.error(`[api] ${c.req.method} ${new URL(c.req.url).pathname}: ${err.message}`);
     return c.json({ error: err.message }, 500);
 });

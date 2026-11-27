@@ -14,9 +14,11 @@
  *     manifest is written first, so any promote can be reverted later.
  */
 import { casKey, runImageKey, runMetaKey, baselinesManifestKey, baselinesHistoryKey } from '../shared/keys';
-import { entryId, parseManifest, parseRunMeta, serializeManifest } from '../shared/schemas';
+import { canPrune, MANIFEST_VERSION, entryId, parseManifest, parseRunMeta, serializeManifest } from '../shared/schemas';
 import type { Manifest, ManifestEntry, Pipeline, RunMeta } from '../shared/schemas';
 import type { S3 } from './s3';
+
+export class InvalidPruneError extends Error {}
 
 export class StaleManifestError extends Error {
     constructor(public currentEtag: string | null) {
@@ -56,7 +58,9 @@ export type CommitInput = {
     /** Baseline entry ids ("<engine>/<name>") to REMOVE (screenshots the suite no longer produces). */
     prune?: string[];
     /** The manifest etag the client loaded — the optimistic-concurrency token. */
-    expectedEtag: string;
+    expectedEtag: string | null;
+    bucket: string;
+    allowLegacyPrune?: boolean;
     promotedBy: string;
     baselinesPrefix: string;
 };
@@ -73,17 +77,23 @@ export type CommitResult = {
 export async function commitPromotion(s3: S3, input: CommitInput): Promise<CommitResult> {
     const manifestKey = baselinesManifestKey(input.baselinesPrefix, input.pipeline);
     const current = await s3.getText(manifestKey);
-    if (!current) throw new Error(`no baseline manifest at ${manifestKey} — run the seed script first`);
-    if (current.etag !== input.expectedEtag) throw new StaleManifestError(current.etag);
-    const manifest: Manifest = parseManifest(current.text);
+    if ((current?.etag ?? null) !== input.expectedEtag) throw new StaleManifestError(current?.etag ?? null);
+    const now = new Date().toISOString();
+    const manifest: Manifest = current ? parseManifest(current.text) : {
+        version: MANIFEST_VERSION, pipeline: input.pipeline, storage: { bucket: input.bucket, keyPrefix: 'sha256/' },
+        updatedAt: now, updatedBy: input.promotedBy, screenshots: [],
+    };
 
     const metaText = await s3.getText(runMetaKey(input.pipeline, input.runId));
     if (!metaText) throw new Error(`run ${input.runId} has no meta.json (upload incomplete or expired)`);
     const meta: RunMeta = parseRunMeta(metaText.text);
     const metaById = new Map(meta.screenshots.map((s) => [entryId(s), s]));
 
+    if (input.prune?.length && !canPrune(meta, input.allowLegacyPrune === true)) {
+        throw new InvalidPruneError('Pruning requires a complete run.');
+    }
+
     const entries = new Map(manifest.screenshots.map((e) => [entryId(e), e]));
-    const now = new Date().toISOString();
     let updated = 0;
     let added = 0;
     let unchangedSkipped = 0;
@@ -129,15 +139,17 @@ export async function commitPromotion(s3: S3, input: CommitInput): Promise<Commi
     }
 
     if (updated + added + pruned === 0) {
-        return { updated, added, pruned, unchangedSkipped, newEtag: current.etag, wrote: false };
+        return { updated, added, pruned, unchangedSkipped, newEtag: current?.etag ?? null, wrote: false };
     }
 
     // Snapshot the PREVIOUS manifest (verbatim text) before replacing it. A 412
     // here means an identical snapshot key already exists (same second + run) —
     // the content is the same manifest, so it is safe to continue.
-    const historyKey = baselinesHistoryKey(input.baselinesPrefix, input.pipeline, now, input.runId);
-    const snap = await s3.put(historyKey, current.text, { contentType: 'application/json', ifNoneMatch: '*' });
-    if (snap.status !== 200 && snap.status !== 412) throw new Error(`history snapshot PUT → HTTP ${snap.status}`);
+    if (current) {
+        const historyKey = baselinesHistoryKey(input.baselinesPrefix, input.pipeline, now, input.runId);
+        const snap = await s3.put(historyKey, current.text, { contentType: 'application/json', ifNoneMatch: '*' });
+        if (snap.status !== 200 && snap.status !== 412) throw new Error(`history snapshot PUT → HTTP ${snap.status}`);
+    }
 
     const next: Manifest = {
         ...manifest,
@@ -147,7 +159,7 @@ export async function commitPromotion(s3: S3, input: CommitInput): Promise<Commi
     };
     const put = await s3.put(manifestKey, serializeManifest(next), {
         contentType: 'application/json',
-        ifMatch: input.expectedEtag,
+        ...(input.expectedEtag ? { ifMatch: input.expectedEtag } : { ifNoneMatch: '*' }),
     });
     if (put.status === 412) throw new StaleManifestError(null);
     return { updated, added, pruned, unchangedSkipped, newEtag: put.etag, wrote: true };

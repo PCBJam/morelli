@@ -15,7 +15,7 @@ import type { ManifestEntry, RunMeta, RunScreenshot } from '../shared/schemas';
 
 export type LiveCounts = { changed: number; added: number; removed: number };
 
-export function liveCounts(shots: RunScreenshot[], baselineShaById: Map<string, string>, ciChangedIds: Set<string> | null): LiveCounts {
+export function liveCounts(shots: RunScreenshot[], baselineShaById: Map<string, string>, ciChangedIds: Set<string> | null, countRemoved = true): LiveCounts {
     let changed = 0;
     let added = 0;
     const seen = new Set<string>();
@@ -27,7 +27,9 @@ export function liveCounts(shots: RunScreenshot[], baselineShaById: Map<string, 
         else if (baseSha !== s.sha256 && (ciChangedIds === null || ciChangedIds.has(id))) changed++;
     }
     let removed = 0;
-    for (const id of baselineShaById.keys()) if (!seen.has(id)) removed++;
+    if (countRemoved) {
+        for (const id of baselineShaById.keys()) if (!seen.has(id)) removed++;
+    }
     return { changed, added, removed };
 }
 

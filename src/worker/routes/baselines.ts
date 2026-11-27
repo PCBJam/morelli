@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { s3FromEnv } from '../s3';
 import { baselinesManifestKey } from '../../shared/keys';
-import { entryId, isPipeline, parseManifest } from '../../shared/schemas';
+import { entryId, parseManifest } from '../../shared/schemas';
 import type { Manifest } from '../../shared/schemas';
 import { deriveEntryHistory } from '../history-logic';
 
@@ -10,9 +10,9 @@ export const baselinesRoutes = new Hono<AppEnv>();
 
 baselinesRoutes.get('/pipelines/:p/baselines', async (c) => {
     const p = c.req.param('p');
-    if (!isPipeline(p)) return c.json({ error: `unknown pipeline "${p}"` }, 404);
+    if (!c.env.PIPELINES.includes(p)) return c.json({ error: `unknown pipeline "${p}"` }, 404);
     const got = await s3FromEnv(c.env).getText(baselinesManifestKey(c.env.BASELINES_PREFIX, p));
-    if (!got) return c.json({ error: 'no baseline manifest — run the seed script first' }, 404);
+    if (!got) return c.json({ error: 'No baselines yet. Promote screenshots from a run to create them.' }, 404);
     const manifest = parseManifest(got.text);
     return c.json({
         version: manifest.version,
@@ -32,7 +32,7 @@ const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.png$/;
 
 baselinesRoutes.get('/pipelines/:p/baselines/history', async (c) => {
     const p = c.req.param('p');
-    if (!isPipeline(p)) return c.json({ error: `unknown pipeline "${p}"` }, 404);
+    if (!c.env.PIPELINES.includes(p)) return c.json({ error: `unknown pipeline "${p}"` }, 404);
     const engine = c.req.query('engine') ?? '';
     const name = c.req.query('name') ?? '';
     if (!ENGINE_RE.test(engine) || !NAME_RE.test(name)) return c.json({ error: 'bad engine/name' }, 400);

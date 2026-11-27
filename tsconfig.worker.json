@@ -7,5 +7,5 @@
     "types": ["node", "@cloudflare/workers-types"],
     "outDir": "dist/.tsc-worker"
   },
-  "include": ["src/worker/**/*.ts", "src/shared/**/*.ts", "src/test/**/*.ts", "scripts/**/*.ts"]
+  "include": ["src/worker/**/*.ts", "src/shared/**/*.ts", "src/test/**/*.ts", "src/test/fixtures/*.json", "scripts/**/*.ts"]
 }

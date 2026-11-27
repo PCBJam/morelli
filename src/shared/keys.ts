@@ -41,9 +41,11 @@ export function baselinesHistoryKey(prefix: string, pipeline: Pipeline, isoStamp
 const CAS_KEY_RE = /^sha256\/[0-9a-f]{64}\.png$/;
 // engine: lowercase slug; name: no slashes, must end .png — traversal is impossible
 // (no `/` inside segments, and `..` without a slash cannot climb).
-const RUN_IMAGE_KEY_RE = /^runs\/(pcbjam|closed-stack)\/[0-9]{1,20}\/[a-z][a-z0-9-]*\/[A-Za-z0-9][A-Za-z0-9._-]*\.png$/;
+const RUN_IMAGE_KEY_RE = /^runs\/([a-z][a-z0-9-]{0,62})\/[0-9]{1,20}\/[a-z][a-z0-9-]*\/[A-Za-z0-9][A-Za-z0-9._-]*\.png$/;
 
 /** Only PNGs the UI legitimately displays are proxyable — never manifests, meta or arbitrary keys. */
-export function isAllowedProxyKey(key: string): boolean {
-    return CAS_KEY_RE.test(key) || RUN_IMAGE_KEY_RE.test(key);
+export function isAllowedProxyKey(key: string, pipelines: readonly string[]): boolean {
+    if (CAS_KEY_RE.test(key)) return true;
+    const match = RUN_IMAGE_KEY_RE.exec(key);
+    return !!match && pipelines.includes(match[1]!);
 }

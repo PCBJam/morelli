@@ -4,6 +4,7 @@
   // Staging-only Worker on the STAGING Cloudflare account (deploy.sh pins the
   // account id and refuses anything else). There is deliberately no production
   // environment yet.
+  "account_id": "5be62ba000cabfaad4d11a6ef28f8395",
   "name": "pcbjam-morelli-staging",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-07-27",
@@ -29,6 +30,8 @@
   // binding is impossible. All bucket access goes over the S3 API (aws4fetch)
   // with the keypair provided as secrets. Do not "simplify" this to a binding.
   "vars": {
+    "PIPELINES": ["pcbjam", "closed-stack"],
+    "ALLOW_LEGACY_PRUNE": true,
     "SCREENSHOTS_S3_BUCKET": "pcbjam-ci-screenshots",
     // Prefix under which baseline manifests live. .dev.vars overrides this to
     // "baselines-dev/" so local promotes can never touch the real baselines.
